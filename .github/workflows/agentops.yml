@@ -9,10 +9,9 @@ on:
   schedule:
     - cron: '17 7 * * 1'
 
+# Nothing here uploads SARIF or reads other runs: read-only token.
 permissions:
   contents: read
-  security-events: write
-  actions: read
 
 concurrency:
   group: agentops-${{ github.workflow }}-${{ github.ref }}
@@ -29,10 +28,12 @@ jobs:
         python-version: ['3.11', '3.12']
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -48,6 +49,9 @@ jobs:
 
       - name: Ruff format check
         run: ruff format --check .
+
+      - name: Type check (mypy strict)
+        run: mypy
 
       - name: Unit and integration tests
         run: pytest
@@ -67,9 +71,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install Gitleaks
         run: |
@@ -87,14 +92,20 @@ jobs:
 
       - name: Generate status summary
         shell: bash
+        # Context values go through env, never straight into the script body.
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
         run: |
           {
             echo '## AgentOps Quality Gate'
             echo
-            echo '- Repository: `${{ github.repository }}`'
-            echo '- Ref: `${{ github.ref }}`'
-            echo '- Actor: `${{ github.actor }}`'
-            echo '- Commit: `${{ github.sha }}`'
+            echo "- Repository: \`${REPO}\`"
+            echo "- Ref: \`${REF}\`"
+            echo "- Actor: \`${ACTOR}\`"
+            echo "- Commit: \`${SHA}\`"
             echo
             echo '### Controls'
             echo '- Ruff lint and format check'
