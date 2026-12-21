@@ -161,7 +161,6 @@ class TestCreateTaskPacket:
         assert tp.version is not None
         assert len(tp.version) > 0
 
-
     def test_rejects_multiline_request_id(self) -> None:
         with pytest.raises(ValueError, match="request_id"):
             create_task_packet("bad\nid", "Build an API workflow")

@@ -5,7 +5,7 @@ import functools
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any, TypeVar
 
@@ -17,6 +17,7 @@ from .router import create_task_packet
 # ---------------------------------------------------------------------------
 # Optional OpenTelemetry instrumentation
 # ---------------------------------------------------------------------------
+_TRACER: Any = None
 try:
     from opentelemetry import trace
     from opentelemetry.trace import Status, StatusCode
@@ -24,10 +25,9 @@ try:
     _TRACER = trace.get_tracer("multi_agent_os.orchestrator")
     _OTEL_AVAILABLE = True
 except ImportError:  # pragma: no cover
-    _TRACER = None
     _OTEL_AVAILABLE = False
-    Status = None  # type: ignore[assignment]
-    StatusCode = None  # type: ignore[assignment]
+    Status = None  # type: ignore[assignment,misc]
+    StatusCode = None  # type: ignore[assignment,misc]
 
 
 class _NoOpSpan:
@@ -50,7 +50,7 @@ class _NoOpSpan:
 
 
 @contextmanager
-def _start_span(name: str, attributes: dict[str, Any] | None = None):
+def _start_span(name: str, attributes: dict[str, Any] | None = None) -> Iterator[Any]:
     """Start an OTEL span if available; otherwise yield a no-op span."""
     if _OTEL_AVAILABLE and _TRACER is not None:
         with _TRACER.start_as_current_span(name, attributes=attributes or {}) as span:
@@ -425,7 +425,7 @@ async def run_workflow_async(user_request: str) -> dict[str, Any]:
             else:
                 result = await loop.run_in_executor(
                     None,
-                    lambda _fn=fn, _name=agent_name: _timed_agent(_fn, agent_name=_name, request_id=request_id),
+                    functools.partial(_timed_agent, fn, agent_name=agent_name, request_id=request_id),
                 )
             context["agent_outputs"].append(result.to_dict())
             if result.status == "failed":
@@ -451,10 +451,15 @@ async def run_workflow_async(user_request: str) -> dict[str, Any]:
 
         span.set_attribute("workflow.agents_run", len(context["agent_outputs"]))
         span.set_attribute("workflow.status", context["status"])
-        if _OTEL_AVAILABLE and Status is not None and StatusCode is not None and context["status"] != "failed":
-            # Only set OK if we did not already set ERROR above
-            if not any(ao.get("status") == "failed" for ao in context["agent_outputs"]):
-                span.set_status(Status(StatusCode.OK))
+        # Only set OK if we did not already set ERROR above
+        if (
+            _OTEL_AVAILABLE
+            and Status is not None
+            and StatusCode is not None
+            and context["status"] != "failed"
+            and not any(ao.get("status") == "failed" for ao in context["agent_outputs"])
+        ):
+            span.set_status(Status(StatusCode.OK))
 
         log.info(
             json.dumps(
