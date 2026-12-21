@@ -250,7 +250,8 @@ def render_prompt_snapshot(manifest: AgentManifest) -> str:
 
 
 def load_eval_fixtures(path: Path = EVAL_FIXTURES_PATH) -> list[dict[str, Any]]:
-    return json.loads(path.read_text(encoding="utf-8"))["fixtures"]
+    fixtures: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8"))["fixtures"]
+    return fixtures
 
 
 def evaluate_request(user_request: str) -> dict[str, Any]:
@@ -279,4 +280,5 @@ def scrub_sensitive_fields(payload: dict[str, Any]) -> dict[str, Any]:
             return [walk(item) for item in value]
         return value
 
-    return walk(payload)
+    scrubbed: dict[str, Any] = walk(payload)
+    return scrubbed

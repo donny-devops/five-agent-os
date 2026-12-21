@@ -68,8 +68,8 @@ cd five-agent-os
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 
-# 3. Install dev dependencies
-pip install ruff pytest
+# 3. Install the package with dev tools (pytest, ruff, mypy)
+pip install -e '.[dev]'
 
 # 4. (Optional) Enable OpenTelemetry spans
 pip install -e '.[observability]'
@@ -107,6 +107,14 @@ python -m src.multi_agent_os.orchestrator \\
 pytest tests/ -v
 ```
 
+The same gate CI runs (`.github/workflows/agentops.yml`):
+
+```bash
+ruff check . && ruff format --check .
+mypy            # strict, configured in pyproject.toml
+pytest
+```
+
 | Test file | Coverage |
 |---|---|
 | `tests/test_models.py` | `TaskPacket`, `AgentOutput`, `generate_request_id` |
@@ -119,7 +127,7 @@ pytest tests/ -v
 
 ```
 five-agent-os/
-├── .github/workflows/ci.yml       # CI: ruff + pytest on Python 3.11/3.12
+├── .github/workflows/agentops.yml # CI: ruff, mypy, pytest, build, pip-audit, bandit (3.11/3.12)
 ├── agents/                         # Agent markdown specs
 ├── config/agents.yaml              # Agent configuration
 ├── docs/                           # Handoff protocol + operating playbook
