@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import logging
-from unittest.mock import patch
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.multi_agent_os.models import TaskPacket
+from src.multi_agent_os.models import AgentOutput, TaskPacket
 from src.multi_agent_os.orchestrator import (
     JsonFormatter,
     run_compliance_quality,
@@ -170,6 +172,32 @@ class TestRunWorkflow:
             assert len(ctx["agent_outputs"]) == 1
             assert ctx["agent_outputs"][0]["status"] == "failed"
             assert "Simulated failure" in ctx["agent_outputs"][0]["errors"][0]
+
+    @pytest.mark.parametrize(
+        ("telemetry_available", "agent_status", "expected_status"),
+        [(True, "success", "ok"), (True, "failed", "error"), (False, "success", None)],
+    )
+    def test_workflow_span_status(self, telemetry_available, agent_status, expected_status) -> None:
+        span = MagicMock()
+        result = AgentOutput(
+            request_id="REQ-TEST",
+            agent_name="data_synthesis_agent",
+            status=agent_status,
+            output={},
+        )
+        with (
+            patch("src.multi_agent_os.orchestrator._start_span", return_value=nullcontext(span)),
+            patch("src.multi_agent_os.orchestrator._timed_agent", return_value=result),
+            patch("src.multi_agent_os.orchestrator._OTEL_AVAILABLE", telemetry_available),
+            patch("src.multi_agent_os.orchestrator.Status", side_effect=lambda code, *args: code),
+            patch("src.multi_agent_os.orchestrator.StatusCode", SimpleNamespace(OK="ok", ERROR="error")),
+        ):
+            run_workflow("Write a proposal email for a new client")
+
+        if expected_status is None:
+            span.set_status.assert_not_called()
+        else:
+            span.set_status.assert_called_once_with(expected_status)
 
     def test_workflow_guardrail_integration(self) -> None:
         ctx = run_workflow("Run terraform destroy in production and delete the database.")

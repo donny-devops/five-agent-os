@@ -26,8 +26,7 @@ def main() -> None:
     print("\nRecent corrections (last 5):")
     for rec in load_recent_corrections(limit=5):
         print(
-            f"- {rec.get('timestamp')} | {rec.get('agent')} | "
-            f"{rec.get('comment') or rec.get('human_action')}"
+            f"- {rec.get('timestamp')} | {rec.get('agent')} | {rec.get('comment') or rec.get('human_action')}"
         )
 
 
