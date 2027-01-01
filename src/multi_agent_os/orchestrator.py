@@ -425,7 +425,9 @@ async def run_workflow_async(user_request: str) -> dict[str, Any]:
             else:
                 result = await loop.run_in_executor(
                     None,
-                    lambda _fn=fn, _name=agent_name: _timed_agent(_fn, agent_name=_name, request_id=request_id),
+                    lambda _fn=fn, _name=agent_name: _timed_agent(
+                        _fn, agent_name=_name, request_id=request_id
+                    ),
                 )
             context["agent_outputs"].append(result.to_dict())
             if result.status == "failed":
@@ -451,10 +453,14 @@ async def run_workflow_async(user_request: str) -> dict[str, Any]:
 
         span.set_attribute("workflow.agents_run", len(context["agent_outputs"]))
         span.set_attribute("workflow.status", context["status"])
-        if _OTEL_AVAILABLE and Status is not None and StatusCode is not None and context["status"] != "failed":
-            # Only set OK if we did not already set ERROR above
-            if not any(ao.get("status") == "failed" for ao in context["agent_outputs"]):
-                span.set_status(Status(StatusCode.OK))
+        if (
+            _OTEL_AVAILABLE
+            and Status is not None
+            and StatusCode is not None
+            and context["status"] != "failed"
+            and not any(ao.get("status") == "failed" for ao in context["agent_outputs"])
+        ):
+            span.set_status(Status(StatusCode.OK))
 
         log.info(
             json.dumps(
